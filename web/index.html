@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Hand Controlled 3D Sculpting</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: black;
+    }
+    #label {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: white;
+      font-size: 18px;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+
+<div id="label">Pinch + Move = Draw 3D Object</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158/build/three.min.js"></script>
+
+<script>
+// --- Scene Setup ---
+const scene = new THREE.Scene()
+
+const camera = new THREE.PerspectiveCamera(
+  75,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  1000
+)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setSize(window.innerWidth, window.innerHeight)
+document.body.appendChild(renderer.domElement)
+
+camera.position.z = 3
+
+// --- Lighting ---
+const light = new THREE.DirectionalLight(0xffffff, 1)
+light.position.set(2, 2, 2)
+scene.add(light)
+
+const ambient = new THREE.AmbientLight(0x404040)
+scene.add(ambient)
+
+// --- Material ---
+const material = new THREE.MeshStandardMaterial({
+  color: 0x00ffcc,
+  metalness: 0.4,
+  roughness: 0.3
+})
+
+// --- Drawing Data ---
+let curvePoints = []
+let tubeMesh = null
+
+// --- WebSocket ---
+const socket = new WebSocket("ws://localhost:8765")
+
+socket.onmessage = (event) => {
+  const data = JSON.parse(event.data)
+
+  // Convert hand coords to 3D space
+  const x = (data.x - 0.5) * 5
+  const y = -(data.y - 0.5) * 5
+  const z = data.z * 5
+
+  if (data.draw) {
+    curvePoints.push(new THREE.Vector3(x, y, z))
+
+    if (curvePoints.length > 2) {
+      const curve = new THREE.CatmullRomCurve3(curvePoints)
+
+      const geometry = new THREE.TubeGeometry(
+        curve,     // path
+        100,       // segments
+        0.06,      // thickness
+        12,        // radial segments
+        false
+      )
+
+      if (tubeMesh) scene.remove(tubeMesh)
+
+      tubeMesh = new THREE.Mesh(geometry, material)
+      scene.add(tubeMesh)
+    }
+  } else {
+    curvePoints = []
+  }
+}
+
+// --- Render Loop ---
+function animate() {
+  requestAnimationFrame(animate)
+  renderer.render(scene, camera)
+}
+animate()
+
+</script>
+
+</body>
+</html>
